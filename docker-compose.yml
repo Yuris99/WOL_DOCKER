@@ -1,29 +1,16 @@
-version: '3.8'
-
 services:
-  django:
-    image: yuris127/wol_docker:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: python manage.py runserver 0.0.0.0:5050
-    volumes:
-      - ./:/app
-    ports:
-      - "5050:5050"
+  web:
+    build: .
+    # Linux NAS: share the host LAN so WOL broadcasts reach the target network.
+    network_mode: host
     environment:
-      - DJANGO_SETTINGS_MODULE=wol_docker.settings
-    depends_on:
-      - db
-
-  db:
-    image: postgres:latest
-    environment:
-      POSTGRES_DB: your_db_name
-      POSTGRES_USER: your_db_user
-      POSTGRES_PASSWORD: your_db_password
+      WOL_DATA_DIR: /data
+      WOL_ALLOWED_HOSTS: ${WOL_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      WOL_TRUSTED_ORIGINS: ${WOL_TRUSTED_ORIGINS:-}
+      WOL_HTTPS: ${WOL_HTTPS:-0}
     volumes:
-      - postgres_data:/var/lib/postgresql/data/
+      - wol_data:/data
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
+  wol_data:

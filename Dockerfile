@@ -1,20 +1,10 @@
-# Use an official Python runtime as a parent image
-FROM python:3.12
-
-# Set the working directory in the container
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 WOL_DATA_DIR=/data
 WORKDIR /app
-
-# Copy the current directory contents into the container at /app
-COPY . /app
-
-# Install any needed packages specified in requirements.txt
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-
-# Set environment variable for Django settings module
-ENV DJANGO_SETTINGS_MODULE=wol_docker.settings
-
-# Make port 5050 available to the world outside this container
+COPY . .
+RUN useradd --system --uid 10001 wol && mkdir -p /data && chown wol:wol /data
+USER wol
 EXPOSE 5050
-
-# Run manage.py when the container launches
-CMD ["python", "manage.py", "runserver", "0.0.0.0:5050"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && waitress-serve --listen=0.0.0.0:5050 wol_docker.wsgi:application"]

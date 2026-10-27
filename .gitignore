@@ -1,0 +1,13 @@
+.venv/
+.local/
+.taste-skill/
+.impeccable/
+__pycache__/
+*.py[cod]
+*.sqlite3
+.env
+agent.json
+*.state.json
+agent.lock
+*.log
+debug.log

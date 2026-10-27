@@ -1,0 +1,236 @@
+{
+  "repository": "https://github.com/Yuris99/WOL_DOCKER",
+  "branch": "master",
+  "commit": "50576c3f62c114ac9a7e94c482b472f8cead56cb",
+  "imported_at": "2026-10-26T10:27:02.205635+00:00",
+  "method": "commit archive, all Git blob hashes verified",
+  "git_history_imported": true,
+  "preserved_existing_files": [
+    "README.md"
+  ],
+  "files": [
+    {
+      "path": "Dockerfile",
+      "sha": "52dedf40856687e53946560dcc674b24cd5aa380",
+      "size": 597,
+      "mode": "100644"
+    },
+    {
+      "path": "client/client.py",
+      "sha": "1a1d1f517d9f6b9e2c8770d1d5e81fbef9d5018b",
+      "size": 1157,
+      "mode": "100644"
+    },
+    {
+      "path": "client/execlist/chrome.cmd",
+      "sha": "2025ac74b74400e7dde33f8a2c7c4dff62b9d9e6",
+      "size": 71,
+      "mode": "100644"
+    },
+    {
+      "path": "client/execlist/test.cmd",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "mode": "100644"
+    },
+    {
+      "path": "db.sqlite3",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "mode": "100644"
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha": "415fc84c42998a19c3da7c60546990991f8eec6e",
+      "size": 586,
+      "mode": "100644"
+    },
+    {
+      "path": "manage.py",
+      "sha": "83e469f620422b1641240bcfa2062ce5d6e80f7d",
+      "size": 666,
+      "mode": "100644"
+    },
+    {
+      "path": "requirements.txt",
+      "sha": "cc48458f6bc9535b7f21607fa672a3eea83d215c",
+      "size": 37,
+      "mode": "100644"
+    },
+    {
+      "path": "sync.sh",
+      "sha": "baf667213eaec53abb17ba190a6f9bc13d6d6b82",
+      "size": 292,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/__init__.cpython-312.pyc",
+      "sha": "91c5cb67693d9f226bc7a9e4863e1227a54e71d9",
+      "size": 121,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/admin.cpython-312.pyc",
+      "sha": "38cb3807eebfc2782d62723e6858f4874dba5437",
+      "size": 165,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/apps.cpython-312.pyc",
+      "sha": "78c31d639bb7f8a28a4102d9d07c9184f56e1152",
+      "size": 428,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/models.cpython-312.pyc",
+      "sha": "17ae40d15559d8cffc3779ee7cc36607147f5c8a",
+      "size": 162,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/urls.cpython-312.pyc",
+      "sha": "1ac8779f9fde02e2980483331ac7f9c13b1c9bf1",
+      "size": 617,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/__pycache__/views.cpython-312.pyc",
+      "sha": "b85ae0cdeb34c91d4a3b8774894a161b6e47e6c7",
+      "size": 6549,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/admin.py",
+      "sha": "8c38f3f3dad51e4585f3984282c2a4bec5349c1e",
+      "size": 63,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/apps.py",
+      "sha": "4dd15b0740e4586e36e61ce46adcc51b5fe77119",
+      "size": 145,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/migrations/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/migrations/__pycache__/__init__.cpython-312.pyc",
+      "sha": "ba5ad943a0884ba294d2a64240852d709ea3fdf8",
+      "size": 132,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/models.py",
+      "sha": "71a836239075aa6e6e4ecb700e9c42c95c022d91",
+      "size": 57,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/static/css/styles.css",
+      "sha": "7b0f1d0a65e4c6bdac8d64b6641bc75a9785b3dc",
+      "size": 1257,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/static/js/wake_on_lan.js",
+      "sha": "95bb45ac84c454ece1726c5ac0560a9bc6462446",
+      "size": 5596,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/templates/my_app/wake_on_lan.html",
+      "sha": "fe3e6ef73ea976512038f8b692d379286ccbdfe8",
+      "size": 1190,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/tests.py",
+      "sha": "7ce503c2dd97ba78597f6ff6e4393132753573f6",
+      "size": 60,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/urls.py",
+      "sha": "ab934bc6992d4edd017ef4cdcea4ce1b054da3c2",
+      "size": 473,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_app/views.py",
+      "sha": "f8294ed99a58de1ee6d885b17e988071f747bf11",
+      "size": 5253,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/__pycache__/__init__.cpython-312.pyc",
+      "sha": "893831f951843365c166e603093073515f2c21f0",
+      "size": 124,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/__pycache__/settings.cpython-312.pyc",
+      "sha": "6ca323aa859178a9556d36d1e91e4f55b03d76ff",
+      "size": 2391,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/__pycache__/urls.cpython-312.pyc",
+      "sha": "534f187fc96cd8a0b70e328118ba3c26bf4fddf4",
+      "size": 694,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/__pycache__/wsgi.cpython-312.pyc",
+      "sha": "016b18c7e2c744c61e7e436d25b0425bd1e5c2b2",
+      "size": 618,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/asgi.py",
+      "sha": "d6ed77289cfd71675e4ef4ff5416aa08dfc7e4f6",
+      "size": 397,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/settings.py",
+      "sha": "dfee06670e8045160d1059eac26f1c52b4a10060",
+      "size": 3141,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/urls.py",
+      "sha": "988aea8df3bb66302c4e3d4c1d5ea6992245ac4c",
+      "size": 350,
+      "mode": "100644"
+    },
+    {
+      "path": "wol_docker/wsgi.py",
+      "sha": "9641e625d1c3053c855e1e990989b3b7bb04d087",
+      "size": 397,
+      "mode": "100644"
+    }
+  ],
+  "git_connection": {
+    "remote": "origin",
+    "url": "https://github.com/Yuris99/WOL_DOCKER.git",
+    "local_branch": "master",
+    "upstream": "origin/master",
+    "head": "50576c3f62c114ac9a7e94c482b472f8cead56cb"
+  }
+}
