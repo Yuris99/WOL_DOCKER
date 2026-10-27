@@ -4,6 +4,7 @@ import uuid
 import re
 import secrets
 import ipaddress
+from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
@@ -17,7 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .models import Device, Preset, Run
 from .services import (claim_run, device_data, run_data, queue_wake, token_digest,
-                       ensure_default_preset, validate_catalog, validate_selection)
+                       ensure_default_preset, expire_runs, validate_catalog, validate_selection)
 
 
 def json_api(view):
@@ -169,6 +170,30 @@ def agent_claim(request, device):
     run = claim_run(device, startup_id, session_id)
     default_ids = device.default_preset.action_ids if device.default_preset else []
     return JsonResponse({"run": run_data(run) if run else None, "default_action_ids": default_ids})
+
+
+@require_POST
+@agent
+@json_api
+def agent_heartbeat(request, device):
+    try:
+        run_id = uuid.UUID(request.data.get("run_id", ""))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("실행 ID가 올바르지 않습니다.")
+    session_id = request.data.get("startup_id")
+    if not isinstance(session_id, str) or not re.fullmatch(r"[a-f0-9]{32}", session_id):
+        raise ValueError("PC 시작 ID가 올바르지 않습니다.")
+    with transaction.atomic():
+        expire_runs(device)
+        now = timezone.now()
+        changed = device.runs.filter(pk=run_id, status=Run.Status.RUNNING,
+                                     agent_session_id=session_id, expires_at__gt=now).update(
+            expires_at=now + timedelta(minutes=10)
+        )
+        if not changed:
+            return JsonResponse({"error": "현재 에이전트에서 실행 중인 요청이 아닙니다."}, status=409)
+        Device.objects.filter(pk=device.pk).update(last_seen=now)
+    return JsonResponse({"renewed": True})
 
 
 @require_POST

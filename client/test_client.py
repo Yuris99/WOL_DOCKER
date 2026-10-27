@@ -1,5 +1,6 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -10,6 +11,9 @@ from client.client import Agent, load_config, single_instance, install_startup
 
 class AgentTests(unittest.TestCase):
     def setUp(self):
+        login = patch("client.client.windows_login_id", return_value="a" * 32)
+        login.start()
+        self.addCleanup(login.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -85,6 +89,119 @@ class AgentTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 with single_instance(self.path):
                     self.fail("Should not acquire same lock twice")
+
+    def test_restart_in_same_logon_does_not_request_default_again(self):
+        agent = self.agent()
+        agent.post = Mock(return_value={"run": None, "default_action_ids": ["editor"]})
+        agent.start()
+        restarted = self.agent()
+        restarted.post = Mock(return_value={"run": None, "default_action_ids": ["editor"]})
+        restarted.start()
+        self.assertEqual(agent.startup_id, restarted.startup_id)
+        self.assertTrue(agent.post.call_args.args[1]["startup"])
+        self.assertFalse(restarted.post.call_args.args[1]["startup"])
+        with patch("client.client.windows_login_id", return_value="b" * 32):
+            next_logon = self.agent()
+        next_logon.post = Mock(return_value={"run": None, "default_action_ids": []})
+        next_logon.start()
+        self.assertTrue(next_logon.post.call_args.args[1]["startup"])
+
+    def test_offline_default_is_journaled_before_execution_and_not_repeated(self):
+        agent = self.agent()
+        agent.post = Mock(side_effect=URLError("offline"))
+        def execute(ids):
+            recorded = json.loads(agent.state_path.read_text(encoding="utf-8"))
+            self.assertEqual(recorded["startup_handled_id"], agent.startup_id)
+            return []
+        agent.execute = Mock(side_effect=execute)
+        with patch("client.client.time.monotonic", side_effect=[0, 31]):
+            agent.start()
+        agent.execute.assert_called_once_with(["editor"])
+        restarted = self.agent()
+        restarted.post = Mock(side_effect=URLError("offline"))
+        restarted.execute = Mock()
+        with patch("client.client.time.monotonic", side_effect=[0, 31]):
+            restarted.start()
+        restarted.execute.assert_not_called()
+
+    def test_failed_result_delivery_does_not_trigger_offline_default(self):
+        agent = self.agent()
+        run = {"id": "one", "action_ids": ["editor"]}
+        agent.post = Mock(side_effect=[{"run": run, "default_action_ids": ["editor"]}, URLError("offline")])
+        agent.execute = Mock(return_value=[{"id": "editor", "status": "succeeded", "message": "started"}])
+        with patch("client.client.time.monotonic", side_effect=[0, 31]):
+            agent.start()
+        agent.execute.assert_called_once()
+        self.assertIn("outbox", agent.state)
+
+    def test_lost_claim_after_offline_fallback_records_results_without_replaying_default(self):
+        agent = self.agent()
+        agent.post = Mock(side_effect=URLError("response lost"))
+        results = [{"id": "editor", "status": "succeeded", "message": "started offline"}]
+        agent.execute = Mock(return_value=results)
+        with patch("client.client.time.monotonic", side_effect=[0, 31]):
+            agent.start()
+        agent.execute.assert_called_once()
+        agent.execute.reset_mock()
+        agent.post = Mock(return_value={"recorded": True})
+        agent.process({"run": {"id": "late-default", "source": "default", "action_ids": ["editor"]},
+                       "default_action_ids": ["editor"]})
+        agent.execute.assert_not_called()
+        self.assertEqual(agent.post.call_args.args, ("complete", {"run_id": "late-default", "results": results}))
+
+    def test_new_default_actions_after_offline_fallback_are_reported_without_execution(self):
+        agent = self.agent()
+        agent.state.update(offline_startup_id=agent.startup_id, offline_results=[])
+        agent.execute = Mock()
+        agent.post = Mock(return_value={"recorded": True})
+        agent.process({"run": {"id": "late-default", "source": "default", "action_ids": ["editor"]},
+                       "default_action_ids": ["editor"]})
+        agent.execute.assert_not_called()
+        self.assertEqual(agent.post.call_args.args[1]["results"][0]["status"], "failed")
+
+    def test_missing_logon_identity_skips_automatic_defaults(self):
+        with patch("client.client.windows_login_id", return_value=None):
+            agent = self.agent()
+        agent.post = Mock(return_value={"run": None, "default_action_ids": ["editor"]})
+        agent.execute = Mock()
+        agent.start()
+        self.assertFalse(agent.post.call_args.args[1]["startup"])
+        agent.post.side_effect = URLError("offline")
+        with patch("client.client.time.monotonic", side_effect=[0, 31]):
+            agent.start()
+        agent.execute.assert_not_called()
+
+    def test_upgrade_preserves_old_execution_journal_without_replaying_default(self):
+        self.path.with_suffix(".state.json").write_text(json.dumps({"started_run": "old-run"}), encoding="utf-8")
+        agent = self.agent()
+        agent.post = Mock(return_value={"run": None, "default_action_ids": []})
+        agent.start()
+        self.assertEqual(agent.state["started_run"], "old-run")
+        self.assertFalse(agent.post.call_args.args[1]["startup"])
+
+    def test_heartbeat_keeps_running_after_network_failure_and_stops_before_completion(self):
+        agent = self.agent()
+        alive = threading.Event()
+        endpoints = []
+        def post(endpoint, payload):
+            endpoints.append(endpoint)
+            if endpoint == "heartbeat":
+                self.assertEqual(payload, {"run_id": "one", "startup_id": agent.startup_id})
+                if endpoints.count("heartbeat") == 1:
+                    raise URLError("temporary failure")
+                alive.set()
+            return {"recorded": True}
+        def execute(ids):
+            self.assertTrue(alive.wait(3), "heartbeat was not sent while work was blocked")
+            return [{"id": "editor", "status": "succeeded", "message": "started"}]
+        agent.post, agent.execute = post, execute
+        with patch("client.client.HEARTBEAT_INTERVAL", 0.01):
+            agent.process({"run": {"id": "one", "action_ids": ["editor"]}, "default_action_ids": []})
+        self.assertGreaterEqual(endpoints.count("heartbeat"), 2)
+        self.assertEqual(endpoints[-1], "complete")
+        after = list(endpoints)
+        threading.Event().wait(0.03)
+        self.assertEqual(endpoints, after)
 
     def test_config_rejects_relative_paths_and_server_credentials(self):
         for change in ({"server_url":"http://name:password@localhost"},

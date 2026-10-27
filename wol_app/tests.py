@@ -266,6 +266,69 @@ class WorkflowTests(TestCase):
         self.device.save()
         self.assertFalse(self.client.get(reverse("state")).json()["devices"][0]["agent_online"])
 
+    def test_heartbeat_renews_lease_and_presence_without_claiming_another_run(self):
+        session = uuid.uuid4().hex
+        run_id = self.claim(True, session).json()["run"]["id"]
+        run = self.device.runs.get(pk=run_id)
+        before = run.expires_at
+        later = timezone.now() + timedelta(minutes=9)
+        with patch("wol_app.views.timezone.now", return_value=later):
+            response = self.post("agent_heartbeat", {"run_id": run_id, "startup_id": session},
+                                 HTTP_AUTHORIZATION="Bearer test-key")
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(self.client.get(reverse("state")).json()["devices"][0]["agent_online"])
+        run.refresh_from_db()
+        self.device.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.RUNNING)
+        self.assertEqual(self.device.last_seen, later)
+        self.assertGreater(run.expires_at, before)
+        self.assertEqual(run.expires_at, later + timedelta(minutes=10))
+        self.assertEqual(self.device.runs.count(), 1)
+
+    def test_heartbeat_rejects_other_sessions_and_tokens(self):
+        session = uuid.uuid4().hex
+        run_id = self.claim(True, session).json()["run"]["id"]
+        self.device.refresh_from_db()
+        before = self.device.last_seen
+        payload = {"run_id": run_id, "startup_id": session}
+        self.assertEqual(self.post("agent_heartbeat", payload, HTTP_AUTHORIZATION="Bearer wrong").status_code, 401)
+        for invalid in (dict(payload, startup_id=uuid.uuid4().hex), dict(payload, run_id=str(uuid.uuid4()))):
+            self.assertEqual(self.post("agent_heartbeat", invalid, HTTP_AUTHORIZATION="Bearer test-key").status_code, 409)
+        for invalid in (dict(payload, startup_id="bad"), dict(payload, run_id=[]), dict(payload, run_id=None)):
+            self.assertEqual(self.post("agent_heartbeat", invalid, HTTP_AUTHORIZATION="Bearer test-key").status_code, 400)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.last_seen, before)
+
+    def test_heartbeat_does_not_revive_expired_or_completed_work(self):
+        session = uuid.uuid4().hex
+        run_id = self.claim(True, session).json()["run"]["id"]
+        run = self.device.runs.get(pk=run_id)
+        run.expires_at = timezone.now() - timedelta(seconds=1)
+        run.save()
+        payload = {"run_id": run_id, "startup_id": session}
+        self.assertEqual(self.post("agent_heartbeat", payload, HTTP_AUTHORIZATION="Bearer test-key").status_code, 409)
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.UNKNOWN)
+        self.assertEqual(self.complete(run).status_code, 200)
+        self.assertEqual(self.post("agent_heartbeat", payload, HTTP_AUTHORIZATION="Bearer test-key").status_code, 409)
+
+    def test_agent_restart_and_new_logon_use_server_default_at_most_once_each(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "agent.json"
+            config.write_text(json.dumps({"server_url": "http://localhost", "device_id": str(self.device.pk),
+                "token": "test-key", "actions": [dict(action, path=str(Path(directory) / action["id"])) for action in CATALOG]}), encoding="utf-8")
+            def transport(endpoint, payload):
+                result = self.post("agent_" + endpoint, payload, HTTP_AUTHORIZATION="Bearer test-key")
+                self.assertEqual(result.status_code, 200, result.content)
+                return result.json()
+            for identity in ("a" * 32, "a" * 32, "b" * 32):
+                with patch("client.client.windows_login_id", return_value=identity):
+                    agent = Agent(config, dry_run=True)
+                agent.post = transport
+                agent.start()
+                self.assertEqual(self.device.runs.count(), 1 if identity == "a" * 32 else 2)
+            self.assertEqual(self.device.runs.filter(status=Run.Status.SUCCEEDED).count(), 2)
+
     def test_agent_and_server_full_round_trip_without_os_execution(self):
         self.post("wake", {"action_ids": ["folder"]})
         decorated = [dict(action, icon="server", color="teal") for action in CATALOG]

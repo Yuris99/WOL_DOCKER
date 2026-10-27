@@ -1,6 +1,7 @@
 """Windows startup agent. Only local, explicitly registered actions can run."""
 import argparse
 import contextlib
+import hashlib
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -8,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import uuid
 import urllib.error
@@ -16,6 +18,47 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 LOG = logging.getLogger("startup-agent")
+HEARTBEAT_INTERVAL = 10
+
+
+def windows_login_id():
+    """Identify this interactive logon, including its time so session IDs can be reused safely."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    # https://learn.microsoft.com/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfow
+    class SessionInfo(ctypes.Structure):
+        _fields_ = [("State", ctypes.c_int), ("SessionId", wintypes.DWORD),
+                    ("IncomingBytes", wintypes.DWORD), ("OutgoingBytes", wintypes.DWORD),
+                    ("IncomingFrames", wintypes.DWORD), ("OutgoingFrames", wintypes.DWORD),
+                    ("IncomingCompressedBytes", wintypes.DWORD), ("OutgoingCompressedBytes", wintypes.DWORD),
+                    ("WinStationName", wintypes.WCHAR * 32), ("Domain", wintypes.WCHAR * 17),
+                    ("UserName", wintypes.WCHAR * 21), ("ConnectTime", ctypes.c_longlong),
+                    ("DisconnectTime", ctypes.c_longlong), ("LastInputTime", ctypes.c_longlong),
+                    ("LogonTime", ctypes.c_longlong), ("CurrentTime", ctypes.c_longlong)]
+
+    api = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    api.WTSQuerySessionInformationW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+                                               ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+    api.WTSQuerySessionInformationW.restype = wintypes.BOOL
+    api.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+    api.WTSFreeMemory.restype = None
+    buffer, size = ctypes.c_void_p(), wintypes.DWORD()
+    try:
+        if not api.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 24, ctypes.byref(buffer), ctypes.byref(size)):
+            return None
+        if size.value < ctypes.sizeof(SessionInfo):
+            return None
+        info = ctypes.cast(buffer, ctypes.POINTER(SessionInfo)).contents
+        if info.LogonTime <= 0 or not info.UserName:
+            return None
+        identity = f"{info.SessionId}/{info.LogonTime}/{info.Domain}/{info.UserName}"
+        return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+    finally:
+        if buffer:
+            api.WTSFreeMemory(buffer)
 
 
 def write_json(path, data):
@@ -68,9 +111,18 @@ class Agent:
         self.config_path = Path(config_path).resolve()
         self.config = load_config(self.config_path)
         self.dry_run = dry_run
-        self.startup_id = uuid.uuid4().hex
+        try:
+            self.login_id = windows_login_id()
+        except OSError:
+            self.login_id = None
+        self.startup_id = self.login_id or uuid.uuid4().hex
         self.state_path = self.config_path.with_suffix(".state.json")
         self.state = json.loads(self.state_path.read_text(encoding="utf-8")) if self.state_path.exists() else {}
+        # Old versions cannot prove which logon ran a task. Skip one automatic startup when upgrading.
+        if self.login_id and "startup_handled_id" not in self.state and (
+            "started_run" in self.state or "offline_results" in self.state
+        ):
+            self.state["startup_handled_id"] = self.startup_id
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
     def save(self):
@@ -138,6 +190,25 @@ class Agent:
             self.state.pop("outbox")
             self.save()
 
+    @contextlib.contextmanager
+    def keep_alive(self, run):
+        stopped = threading.Event()
+
+        def heartbeat():
+            while not stopped.wait(HEARTBEAT_INTERVAL):
+                try:
+                    self.post("heartbeat", {"run_id": run["id"], "startup_id": self.startup_id})
+                except (OSError, ValueError) as error:
+                    LOG.warning("실행 중 상태를 갱신하지 못했습니다. (%s)", type(error).__name__)
+
+        worker = threading.Thread(target=heartbeat, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            worker.join()
+
     def process(self, response):
         self.state["default_action_ids"] = response["default_action_ids"]
         self.save()
@@ -149,7 +220,15 @@ class Agent:
             return
         self.state["started_run"] = run["id"]
         self.save()
-        results = self.execute(run["action_ids"])
+        if run.get("source") == "default" and self.state.get("offline_startup_id") == self.startup_id:
+            # A claim response can be lost before offline fallback. A later delivery must not replay it.
+            previous = {item["id"]: item for item in self.state.get("offline_results", [])}
+            results = [previous.get(key, {"id": key, "status": "failed",
+                "message": "오프라인 기본 작업을 이미 처리했습니다. 다른 조합은 자동으로 다시 실행하지 않습니다."})
+                for key in run["action_ids"]]
+        else:
+            with self.keep_alive(run):
+                results = self.execute(run["action_ids"])
         self.state["outbox"] = {"run_id": run["id"], "results": results}
         self.save()
         self.flush_result()
@@ -157,18 +236,30 @@ class Agent:
     def poll(self, startup=False):
         self.flush_result()
         response = self.post("claim", {"startup": startup, "startup_id": self.startup_id, "actions": self.catalog()})
+        if startup:
+            self.state["startup_handled_id"] = self.startup_id
+            self.save()
         self.process(response)
 
     def start(self):
+        if self.login_id is None:
+            LOG.warning("Windows 로그인 세션을 확인하지 못해 기본 작업 자동 실행을 건너뜁니다. 원격 요청은 계속 받습니다.")
         deadline = time.monotonic() + 30
         while True:
             try:
-                self.poll(startup=True)
+                startup = self.login_id is not None and self.state.get("startup_handled_id") != self.startup_id
+                self.poll(startup=startup)
                 return
             except (OSError, ValueError) as error:
                 if time.monotonic() >= deadline:
+                    if self.login_id is None or self.state.get("startup_handled_id") == self.startup_id:
+                        return
                     LOG.warning("서버에 연결하지 못해 마지막으로 저장한 기본 작업을 실행합니다. (%s)", type(error).__name__)
                     ids = self.state.get("default_action_ids", self.config.get("default_action_ids", []))
+                    self.state["startup_handled_id"] = self.startup_id
+                    self.state["offline_startup_id"] = self.startup_id
+                    self.state["offline_results"] = []
+                    self.save()
                     results = self.execute(ids)
                     self.state["offline_results"] = results
                     self.save()
