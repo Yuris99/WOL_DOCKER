@@ -110,9 +110,11 @@ http://127.0.0.1:5055 에서 열립니다. 미리보기 계정 정보는 `.local
 
 ## Docker / Linux NAS
 
-`docker-compose.yml`은 Linux 호스트 네트워크를 사용합니다. 실제 NAS 배포와 Docker Desktop에서의 LAN WOL 동작은 아직 검증하지 않았습니다.
+현재 실사용 주 서버는 **http://192.168.219.122:5050/** 입니다. 같은 LAN/Wi-Fi에서 기존 웹 계정으로 로그인합니다. PC 에이전트도 이 NAS 주소를 사용합니다. 기존 PC 루프백 서버는 종료했고 데이터와 백업은 보존했습니다. 실제 적용 기록과 제한은 [NAS 배포 기록](docs/NAS_DEPLOYMENT.md)에 있습니다.
 
-실행 전에 `.env`에 서버의 실제 호스트 이름/IP와 필요시 HTTPS 설정을 적습니다. 아래는 준비·실행 절차이며 이 세션에서는 배포하지 않았습니다.
+`docker-compose.yml`은 일반 Linux 호스트 네트워크용 구성입니다. 실제 NAS에는 전용 디렉터리와 bind 데이터 저장소를 사용하는 `compose.nas.yml`을 배치했습니다. 컨테이너 실행·로그인 보호·PC 에이전트 연결은 검증했으며 실제 WOL 부팅과 Docker Desktop에서의 LAN WOL 동작은 아직 검증하지 않았습니다.
+
+다른 NAS에 새로 설치한다면 `.env`에 실제 호스트 이름/IP와 필요시 HTTPS 설정을 적습니다. 아래는 기본 Compose 구성의 새 설치 절차입니다. 기존 실사용 데이터 위에서 새 계정을 만들거나 덮어쓰지 마세요.
 
 ~~~sh
 docker compose build
