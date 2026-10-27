@@ -20,7 +20,7 @@
 - `wol_app/migrations/0004_required_default_preset.py`
 - `client/client.py`
 
-검증과 문서: `wol_app/tests.py`, `client/test_client.py`, `README.md`, `PRODUCT.md`, `docs/VALIDATION.md`, 이 문서. 디자인 파일은 이번 메인 작업에서 수정하지 않았다.
+검증과 문서: `wol_app/tests.py`, `client/test_client.py`, `README.md`, `PRODUCT.md`, `docs/VALIDATION.md`, 이 문서. 연동 구현 단계에서는 디자인 파일을 수정하지 않았으며, 승인 후 아래 순서로 별도 적용했다.
 
 ## 검토 사본과 검증
 
@@ -47,3 +47,12 @@
 사용자가 위 순서의 기준선 커밋과 디자인 적용·별도 커밋을 승인했다. 원본 디자인 worktree나 브랜치를 재작성·삭제하지 않는다. push, 실서버 재시작, 실제 DB 마이그레이션은 이 승인에 포함하지 않는다.
 
 검증 후 직접 생성한 미리보기 프로세스만 종료했으며 5055에 수신 프로세스가 남지 않았음을 확인했다.
+
+## 승인 후 실행
+
+- 기준선은 `a4c2e0a` (`Implement preset-based PC startup and agent workflow`)로 커밋했다. 소스·문서 43개만 포함했고, 실제 연결 키·DB·로그·미리보기 자료는 제외했다. OFL 원본 라이선스에 있던 공백은 원문 그대로 보존했다.
+- 이후 검토한 패치의 디자인 11개 파일을 메인 작업 공간에 적용했다. 이 문서를 포함하는 후속 디자인 커밋으로 기록한다. 원본 디자인 커밋 `2274812`, `27671fb`와 작업 브랜치는 보존했다. merge/cherry-pick은 하지 않았다.
+- 디자인에는 무채색 라이트·다크 웹 화면, PC 선택·프리셋 카드·작업 조각, Windows 작업 설정창과 아이콘 선택이 포함된다.
+- 적용 후 메인에서 서버 30개와 클라이언트·실행기·아이콘 17개 테스트가 통과했다. 마이그레이션 누락 검사, JavaScript 3개 문법 검사, 변경 파일 공백 검사도 통과했다. 서버와 설정창의 아이콘 24개·색 6개 허용 목록이 같음을 확인했다.
+- 메인의 디자인 11개 파일과 연동 코드 9개가 앞서 브라우저 검증한 격리 사본과 같음을 확인했다. 증거는 `.local/design-integration-review/main-source-verification.json`에 기록했다. 동일 파일에 대한 브라우저 검증을 다시 수행하지는 않았다.
+- 실제 DB 마이그레이션·실서버/에이전트 재시작·원격 push는 실행하지 않았다.

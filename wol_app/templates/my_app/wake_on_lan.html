@@ -3,74 +3,96 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>PC 시작 작업</title>
+  <script src="{% static 'js/theme.js' %}"></script>
   <link rel="stylesheet" href="{% static 'fonts/font.css' %}">
   <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+  <script src="{% static 'js/task_icons.js' %}" defer></script>
   <script src="{% static 'js/wake_on_lan.js' %}" defer></script>
 </head>
-<body>
+<body class="app">
   <a class="skip-link" href="#main">작업 선택으로 건너뛰기</a>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="PC 시작 작업 홈">
-      <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M12 3v8M7 5.8a8 8 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      PC 시작 작업
-    </a>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="text-button" type="submit">로그아웃</button></form>
-  </header>
-  <div class="app-frame">
-    <aside class="sidebar" aria-label="PC 선택">
-      <h2>내 PC</h2>
-      <div id="device-list"><p class="muted">PC 목록을 불러오는 중입니다.</p></div>
-      <p class="sidebar-note">전원 버튼으로 켜면 기본 프리셋.<br>여기서 켜면 이번에 선택한 작업.</p>
-    </aside>
-    <main id="main" tabindex="-1" class="sheet">
-      {% if preview %}<div class="preview-notice">미리보기 · 예시 PC와 작업입니다. 실제 WOL 전송과 프로그램 실행은 하지 않습니다.</div>{% endif %}
-      <div class="page-heading"><div><h1>어떤 작업을 준비할까요?</h1><p class="muted">필요한 작업을 고르고, PC를 켜세요.</p></div><button id="refresh" class="secondary" type="button">새로고침</button></div>
+  <div class="layout">
+    <main id="main" tabindex="-1" class="work">
+      <header class="pc-bar">
+        <h1 class="pc-title">
+          <span id="pc-heading-empty" hidden>PC 연결</span>
+          <label for="pc-select" class="sr-only">PC 선택</label>
+          <span class="pc-picker" id="pc-picker"><select id="pc-select"></select><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </h1>
+        <span id="agent-state" class="status" hidden></span>
+        <div class="bar-actions">
+          <button id="history-open" class="icon-button history-open" type="button" aria-label="최근 실행 보기" title="최근 실행" aria-controls="history" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="refresh" class="icon-button" type="button" aria-label="새로고침" title="새로고침"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <details class="menu" id="menu">
+            <summary class="icon-button" aria-label="메뉴" title="메뉴"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg></summary>
+            <div class="menu-panel">
+              <button class="menu-item" type="button" data-theme-toggle><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"></svg><span data-theme-label>화면 테마</span></button>
+              <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="menu-item" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>로그아웃</span></button></form>
+            </div>
+          </details>
+        </div>
+      </header>
+      {% if preview %}<p class="preview-notice">미리보기 · 실제 WOL 전송과 프로그램 실행은 하지 않습니다.</p>{% endif %}
       <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
       <section id="empty-state" class="empty-state" hidden>
-        <h2>먼저 PC를 연결해 주세요.</h2>
-        <p>PC를 등록하고 설정 파일을 내려받은 뒤, 해당 PC에서 작업을 추가하면 여기에 표시됩니다.</p>
-        <p class="muted">설치 방법은 프로젝트의 README에 안내돼 있습니다.</p>
+        <h2>먼저 PC를 연결해 주세요</h2>
+        <p class="muted">아래에서 PC를 등록하고 설정 파일을 받은 뒤, 해당 PC에서 작업을 추가하면 여기에 표시됩니다. 설치 방법은 README에 있습니다.</p>
       </section>
       <section id="workspace" hidden>
-        <div class="device-heading"><h2 id="device-name"></h2><span id="agent-state" class="status"></span></div>
-        <div class="workspace-grid">
-          <section class="task-panel" aria-labelledby="task-heading">
-            <div class="section-heading"><h2 id="task-heading">이번에 실행할 작업</h2><span id="selection-count" class="muted"></span></div>
-            <div class="preset-loader"><label for="preset-select">프리셋 불러오기</label><select id="preset-select"><option value="">직접 선택</option></select></div>
+        <div id="live-run" class="live-run" role="status" aria-live="polite" hidden>
+          <span class="live-mark" aria-hidden="true"></span>
+          <div class="live-copy"><strong id="live-title"></strong><span id="live-detail"></span></div>
+          <button id="live-cancel" class="secondary compact" type="button" hidden>요청 취소</button>
+        </div>
+        <section class="block" aria-labelledby="preset-heading">
+          <div class="block-heading"><h2 id="preset-heading">프리셋</h2></div>
+          <div id="presets" class="preset-strip"></div>
+        </section>
+        <section class="block task-block" aria-labelledby="task-heading">
+          <div class="block-heading">
+            <h2 id="task-heading">작업 조각 <span id="selection-count" class="count"></span></h2>
             <div class="selection-tools"><button id="select-all" class="text-button" type="button">전체 선택</button><button id="clear-selection" class="text-button" type="button">선택 해제</button></div>
-            <fieldset id="tasks"><legend class="sr-only">PC에 등록된 작업</legend></fieldset>
-            <p id="no-tasks" class="empty-message" hidden>아직 등록된 작업이 없습니다. PC의 작업 설정에서 프로그램이나 폴더를 추가해 주세요. 작업을 선택하지 않고 PC만 켤 수도 있습니다.</p>
-            <div class="launch-area">
-              <p id="launch-summary">작업을 선택해 주세요.</p>
-              <button id="wake" class="primary" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v8M7 5.8a8 8 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>이 작업으로 PC 켜기</span></button>
-              <p class="small muted">선택한 작업만 한 번 실행합니다. PC가 켜져 있으면 실행 요청을 전달합니다.</p>
-            </div>
-            <details class="save-preset"><summary>이 조합을 프리셋으로 저장</summary><form id="preset-form"><label for="preset-name">프리셋 이름</label><div class="input-action"><input id="preset-name" maxlength="60" required autocomplete="off" placeholder="예: 원격 작업"><button class="secondary" type="submit">프리셋 저장</button></div><p class="small muted">같은 이름으로 저장하면 해당 프리셋의 구성을 바꿉니다.</p></form></details>
-          </section>
-          <aside class="context-panel">
-            <section class="default-section" aria-labelledby="default-heading"><h2 id="default-heading">평소처럼 켤 때</h2><p class="muted">전원 버튼으로 켠 뒤 로그인하면 기본 프리셋을 실행합니다.</p><label for="default-select">기본 프리셋</label><select id="default-select"></select><button id="set-default" class="secondary full-width" type="button">기본 프리셋 적용</button><p id="default-summary" class="small muted"></p></section>
-            <section class="history-section" aria-labelledby="history-heading"><div class="section-heading"><h2 id="history-heading">최근 실행</h2></div><div id="runs"></div><p class="small muted">프로그램은 시작 요청 전달 여부를 표시합니다. 앱의 준비 완료를 뜻하지는 않습니다.</p></section>
-          </aside>
+          </div>
+          <fieldset id="tasks" class="task-grid"><legend class="sr-only">이번에 실행할 작업</legend></fieldset>
+          <p id="no-tasks" class="empty-message" hidden>아직 등록된 작업이 없습니다. PC의 작업 설정에서 프로그램이나 폴더를 추가해 주세요. 작업 없이 PC만 켤 수도 있습니다.</p>
+        </section>
+        <div class="launch-bar">
+          <div id="modified" class="modified" hidden>
+            <span id="modified-label" class="modified-label"></span>
+            <div class="modified-actions"><button id="apply-preset" class="secondary compact" type="button"></button><button id="new-preset-toggle" class="secondary compact" type="button" aria-expanded="false" aria-controls="preset-form" aria-label="새 프리셋으로 저장">새로 저장</button></div>
+          </div>
+          <form id="preset-form" class="preset-form" hidden>
+            <label for="preset-name">새 프리셋 이름</label>
+            <div class="input-action"><input id="preset-name" maxlength="60" required autocomplete="off" placeholder="예: 원격 작업"><button class="secondary" type="submit">저장</button></div>
+          </form>
+          <button id="wake" class="primary wake" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v8M7 5.8a8 8 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="wake-label">PC 켜기</span></button>
+          <p class="launch-note">선택한 작업만 이번 한 번 실행합니다. PC가 켜져 있으면 실행 요청을 전달합니다.</p>
         </div>
       </section>
-      <details id="add-device" class="add-device">
-        <summary>새 PC 연결</summary>
-        <form id="device-form">
-          <h2>PC 연결 설정</h2>
-          <p class="muted">설정 파일은 연결할 PC에 보관해 주세요.</p>
-          <div class="form-grid">
-            <div><label for="pc-name">PC 이름</label><input id="pc-name" name="name" maxlength="80" required placeholder="예: 작업용 PC"></div>
-            <div><label for="pc-mac">MAC 주소</label><input id="pc-mac" name="mac_address" required placeholder="AA:BB:CC:DD:EE:FF" spellcheck="false" autocomplete="off"></div>
-            <div><label for="pc-broadcast">LAN 브로드캐스트 주소</label><input id="pc-broadcast" name="broadcast_address" required placeholder="예: 192.168.0.255" inputmode="decimal"></div>
-            <div><label for="pc-port">WOL 포트</label><input id="pc-port" name="port" type="number" min="1" max="65535" value="9" required></div>
-          </div>
-          <button type="submit" class="secondary">PC 등록하고 설정 파일 받기</button>
-        </form>
-      </details>
       <noscript><p>작업 선택과 상태 확인을 위해 JavaScript를 켜 주세요.</p></noscript>
     </main>
+    <aside id="history" class="history" aria-labelledby="history-heading" hidden>
+      <div class="panel-heading"><h2 id="history-heading">최근 실행</h2><button id="history-close" class="text-button panel-close" type="button">닫기</button></div>
+      <div id="runs"></div>
+      <p class="history-note">프로그램은 시작 요청 전달 여부까지만 표시합니다. 앱의 준비 완료를 뜻하지는 않습니다.</p>
+    </aside>
+    <details id="add-device" class="add-device">
+      <summary>PC 연결 추가</summary>
+      <form id="device-form">
+        <div class="panel-heading"><h2>PC 연결 추가</h2><button id="add-close" class="text-button panel-close" type="button">닫기</button></div>
+        <p class="muted">등록하면 agent.json 설정 파일을 내려받습니다. 연결할 PC에만 보관해 주세요.</p>
+        <div class="form-grid">
+          <div><label for="pc-name">PC 이름</label><input id="pc-name" name="name" maxlength="80" required placeholder="예: 작업용 PC"></div>
+          <div><label for="pc-mac">MAC 주소</label><input id="pc-mac" name="mac_address" required placeholder="AA:BB:CC:DD:EE:FF" spellcheck="false" autocomplete="off"></div>
+          <div><label for="pc-broadcast">LAN 브로드캐스트 주소</label><input id="pc-broadcast" name="broadcast_address" required placeholder="예: 192.168.0.255" inputmode="decimal"></div>
+          <div><label for="pc-port">WOL 포트</label><input id="pc-port" name="port" type="number" min="1" max="65535" value="9" required></div>
+        </div>
+        <button type="submit" class="secondary">PC 등록하고 설정 파일 받기</button>
+      </form>
+    </details>
   </div>
 </body>
 </html>

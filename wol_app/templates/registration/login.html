@@ -1,6 +1,8 @@
 {% load static %}
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>로그인 · PC 시작 작업</title><link rel="stylesheet" href="{% static 'fonts/font.css' %}"><link rel="stylesheet" href="{% static 'css/styles.css' %}"></head>
-<body class="login-page"><main class="login-panel"><a class="brand" href="/">PC 시작 작업</a><h1>내 PC에 연결하기</h1><p class="muted">등록한 계정으로 로그인해 주세요.</p><form method="post">{% csrf_token %}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>로그인 · PC 시작 작업</title><script src="{% static 'js/theme.js' %}"></script><link rel="stylesheet" href="{% static 'fonts/font.css' %}"><link rel="stylesheet" href="{% static 'css/styles.css' %}"></head>
+<body class="login-page"><main class="login-panel">
+<div class="login-top"><a class="brand" href="/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v8M7 5.8a8 8 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>PC 시작 작업</a><button class="icon-button" type="button" data-theme-toggle><span class="sr-only" data-theme-label>화면 테마</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"></svg></button></div>
+<h1>내 PC에 연결하기</h1><p class="muted">등록한 계정으로 로그인해 주세요.</p><form method="post">{% csrf_token %}
 {% if form.errors %}<p class="notice error" role="alert">아이디 또는 비밀번호를 확인해 주세요.</p>{% endif %}
 <label for="id_username">아이디</label><input id="id_username" name="username" autocomplete="username" required autofocus>
 <label for="id_password">비밀번호</label><input id="id_password" name="password" type="password" autocomplete="current-password" required>
