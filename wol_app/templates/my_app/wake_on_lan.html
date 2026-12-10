@@ -29,6 +29,7 @@
           <details class="menu" id="menu">
             <summary class="icon-button" aria-label="메뉴" title="메뉴"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg></summary>
             <div class="menu-panel">
+              <button id="schedule-open" class="menu-item" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 3v4m10-4v4M3 10h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>켜기 예약</span></button>
               <button class="menu-item" type="button" data-theme-toggle><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"></svg><span data-theme-label>화면 테마</span></button>
               <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="menu-item" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>로그아웃</span></button></form>
             </div>
@@ -94,5 +95,29 @@
       </form>
     </details>
   </div>
+  <dialog id="schedule-dialog" class="schedule-dialog" aria-labelledby="schedule-heading">
+    <div class="panel-heading">
+      <h2 id="schedule-heading">켜기 예약</h2>
+      <button id="schedule-close" class="text-button" type="button" autofocus>닫기</button>
+    </div>
+    <p id="schedule-pc" class="schedule-pc"></p>
+    <p class="muted">PC가 꺼져 있어도 서버가 예약 시각에 켜기 신호를 보냅니다. Windows에 로그인하면 기본 프리셋이 실행됩니다.</p>
+    <form id="schedule-form">
+      <fieldset class="schedule-days">
+        <legend>반복 요일</legend>
+        {% for day in "월화수목금토일" %}
+          <label><input type="checkbox" name="weekdays" value="{{ forloop.counter0 }}" aria-label="{{ day }}요일">{{ day }}</label>
+        {% endfor %}
+      </fieldset>
+      <div class="schedule-time">
+        <label for="schedule-time">시각 (한국 시간)</label>
+        <input id="schedule-time" name="local_time" type="time" required>
+      </div>
+      <label class="schedule-enabled"><input id="schedule-enabled" type="checkbox">예약 사용</label>
+      <p id="schedule-result" class="muted"></p>
+      <p id="schedule-notice" class="notice" role="status" hidden></p>
+      <button class="primary" type="submit">예약 저장</button>
+    </form>
+  </dialog>
 </body>
 </html>

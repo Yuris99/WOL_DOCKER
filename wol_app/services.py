@@ -147,4 +147,20 @@ def device_data(device):
         "port": device.port, "actions": device.actions, "default_preset_id": device.default_preset_id,
         "presets": list(device.presets.values("id", "name", "action_ids")),
         "runs": [run_data(run) for run in device.runs.all()[:8]],
+        "wake_schedule": wake_schedule_data(getattr(device, "wake_schedule", None)),
+    }
+
+
+def wake_schedule_data(schedule):
+    if schedule is None:
+        return None
+    recent = schedule.occurrences.order_by("-scheduled_for").first()
+    return {
+        "weekdays": schedule.weekdays,
+        "local_time": schedule.local_time.isoformat(timespec="minutes"),
+        "enabled": schedule.enabled,
+        "last_occurrence": {
+            "scheduled_for": timezone.localtime(recent.scheduled_for, timezone.get_default_timezone()).isoformat(),
+            "status_label": recent.get_status_display(),
+        } if recent else None,
     }

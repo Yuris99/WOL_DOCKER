@@ -7,4 +7,4 @@ COPY . .
 RUN useradd --system --uid 10001 wol && mkdir -p /data && chown wol:wol /data
 USER wol
 EXPOSE 5050
-CMD ["sh", "-c", "python manage.py migrate --noinput && waitress-serve --listen=0.0.0.0:5050 wol_docker.wsgi:application"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec python manage.py serve_wol --listen=0.0.0.0:5050"]

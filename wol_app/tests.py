@@ -429,7 +429,8 @@ class DefaultPresetMigrationTests(TransactionTestCase):
                 self.assertEqual((preset.device_id, preset.name, preset.action_ids), (item.pk, "기본", []))
             self.assertEqual(OldPreset.objects.count(), 4)
         finally:
-            MigrationExecutor(connection).migrate(current)
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 @override_settings(DEBUG=False)

@@ -3,6 +3,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const $ = (id) => document.getElementById(id);
   const kindLabels = {program: "프로그램 실행", folder: "폴더 열기", script: "등록한 스크립트 실행"};
   const ADD_PC = "__add";
+  const scheduleDialog = $("schedule-dialog");
+  const scheduleDays = [...document.querySelectorAll("#schedule-form [name=weekdays]")];
+  const scheduleStamp = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short", hourCycle: "h23"
+  });
   // The startup preset is shown as "기본" even when the server has none yet; reflecting it creates one.
   const DEFAULT_NAME = "기본";
   let devices = [], activeId = sessionStorage.getItem("active-pc"), selected = new Set(), busy = false;
@@ -198,11 +203,18 @@ document.addEventListener("DOMContentLoaded", () => {
     picker.style.width = Math.ceil(probe.getBoundingClientRect().width + 34) + "px";
     probe.remove();
   }
+  function renderScheduleResult(d) {
+    const last = d.wake_schedule?.last_occurrence;
+    $("schedule-result").textContent = last
+      ? scheduleStamp.format(new Date(last.scheduled_for)) + " 예약 · " + last.status_label
+        + ". PC 응답은 시작 화면에서 확인할 수 있습니다."
+      : "아직 예약 송신 기록이 없습니다.";
+  }
   function render(rebuild = false) {
     const d = device();
     $("empty-state").hidden = Boolean(d); $("workspace").hidden = !d; $("history").hidden = !d;
     document.body.classList.toggle("has-device", Boolean(d));
-    ["pc-picker", "agent-state", "refresh", "history-open"].forEach(id => { $(id).hidden = !d; });
+    ["pc-picker", "agent-state", "refresh", "history-open", "schedule-open"].forEach(id => { $(id).hidden = !d; });
     $("pc-heading-empty").hidden = Boolean(d);
     if (!d) { $("add-device").open = true; return; }
     renderPicker();
@@ -215,6 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
       renderPresets(d); renderTasks(d); previousShape = shape;
     }
     renderRuns(d);
+    if (scheduleDialog.open) renderScheduleResult(d);
   }
   function startFromDefault() {
     const d = device(); if (!d) return;
@@ -228,14 +241,19 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!loaded && device()) { startFromDefault(); loaded = true; }
     render();
   }
-  async function perform(action) {
+  async function perform(action, report = tell) {
     if (busy) return;
     busy = true;
-    const controls = [...document.querySelectorAll("button, #pc-select")];
+    const controls = [...document.querySelectorAll("button, #pc-select, #schedule-form input")];
     const disabled = controls.map(control => control.disabled);
     controls.forEach(control => control.disabled = true);
     $("main").setAttribute("aria-busy", "true");
-    try { await action(); } catch (error) { tell(error.name === "TimeoutError" ? "응답 시간이 길어지고 있습니다. 최근 실행 기록을 확인한 뒤 다시 시도해 주세요." : error.message, true); }
+    try { await action(); } catch (error) {
+      const timeout = report === tell
+        ? "응답 시간이 길어지고 있습니다. 최근 실행 기록을 확인한 뒤 다시 시도해 주세요."
+        : "응답 시간이 길어지고 있습니다. 창을 다시 열어 저장 여부를 확인해 주세요.";
+      report(error.name === "TimeoutError" ? timeout : error.message, true);
+    }
     finally {
       busy = false; controls.forEach((control,i) => { if (control.isConnected) control.disabled = disabled[i]; });
       $("main").removeAttribute("aria-busy");
@@ -257,6 +275,40 @@ document.addEventListener("DOMContentLoaded", () => {
     tell(response.preview ? "모의 요청을 저장했습니다. 실제 PC에는 패킷을 보내지 않았습니다." : "켜기 요청을 보냈습니다. PC가 응답하면 선택한 작업을 실행합니다.");
     await refresh();
   }));
+  function tellSchedule(message, error = false) {
+    const notice = $("schedule-notice");
+    notice.hidden = false;
+    notice.textContent = message;
+    notice.classList.toggle("error", error);
+  }
+  $("schedule-open").addEventListener("click", () => {
+    const d = device();
+    const saved = d.wake_schedule;
+    $("schedule-pc").textContent = d.name;
+    const weekdays = saved?.weekdays ?? [0, 1, 2, 3, 4];
+    scheduleDays.forEach(input => { input.checked = weekdays.includes(Number(input.value)); });
+    $("schedule-time").value = saved?.local_time ?? "07:00";
+    $("schedule-enabled").checked = saved?.enabled ?? false;
+    $("schedule-notice").hidden = true;
+    renderScheduleResult(d);
+    $("menu").open = false;
+    scheduleDialog.showModal();
+  });
+  $("schedule-close").addEventListener("click", () => scheduleDialog.close());
+  scheduleDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  scheduleDialog.addEventListener("close", () => $("menu").querySelector("summary").focus());
+  $("schedule-form").addEventListener("submit", event => {
+    event.preventDefault();
+    perform(async () => {
+      const weekdays = scheduleDays.filter(input => input.checked).map(input => Number(input.value));
+      const d = device();
+      d.wake_schedule = await api(endpoint("wake-schedule"), {
+        weekdays, local_time: $("schedule-time").value, enabled: $("schedule-enabled").checked
+      });
+      renderScheduleResult(d);
+      tellSchedule(d.wake_schedule.enabled ? "켜기 예약을 저장했습니다." : "켜기 예약을 껐습니다.");
+    }, tellSchedule);
+  });
   $("live-cancel").addEventListener("click", () => perform(async () => {
     await api(endpoint("runs/" + $("live-cancel").dataset.run + "/cancel"), {});
     tell("대기 요청을 취소했습니다."); await refresh();
@@ -311,7 +363,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("add-close").addEventListener("click", () => { $("add-device").open = false; $("pc-select").focus({preventScroll:true}); });
   document.addEventListener("click", event => { if (!$("menu").contains(event.target)) $("menu").open = false; });
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || scheduleDialog.open) return;
     if ($("menu").open) { $("menu").open = false; $("menu").querySelector("summary").focus(); return; }
     if (document.body.classList.contains("show-history")) showHistory(false);
     else if ($("add-device").open && device()) { $("add-device").open = false; $("pc-select").focus({preventScroll:true}); }

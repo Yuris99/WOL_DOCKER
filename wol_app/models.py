@@ -39,6 +39,32 @@ class Preset(models.Model):
         ordering = ["id"]
 
 
+class WakeSchedule(models.Model):
+    device = models.OneToOneField(Device, on_delete=models.CASCADE, related_name="wake_schedule")
+    weekdays = models.JSONField()
+    local_time = models.TimeField()
+    enabled = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class WakeOccurrence(models.Model):
+    class Status(models.TextChoices):
+        UNCONFIRMED = "unconfirmed", "송신 결과 미확인"
+        SENT = "sent", "WOL 패킷 송신"
+        FAILED = "failed", "WOL 송신 실패"
+        PREVIEW = "preview", "미리보기"
+        MISSED = "missed", "예약 시각 경과"
+
+    schedule = models.ForeignKey(WakeSchedule, on_delete=models.CASCADE, related_name="occurrences")
+    scheduled_for = models.DateTimeField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UNCONFIRMED)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["schedule", "scheduled_for"], name="one_dispatch_per_wake_slot"),
+        ]
+
+
 class Run(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "PC 응답 대기"

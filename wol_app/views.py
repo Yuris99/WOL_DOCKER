@@ -4,7 +4,7 @@ import uuid
 import re
 import secrets
 import ipaddress
-from datetime import timedelta
+from datetime import time, timedelta
 from functools import wraps
 
 from django.conf import settings
@@ -16,9 +16,10 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import Device, Preset, Run
+from .models import Device, Preset, Run, WakeSchedule
 from .services import (claim_run, device_data, run_data, queue_wake, token_digest,
-                       ensure_default_preset, expire_runs, validate_catalog, validate_selection)
+                       ensure_default_preset, expire_runs, validate_catalog, validate_selection,
+                       wake_schedule_data)
 
 
 def json_api(view):
@@ -69,7 +70,8 @@ def home(request):
 @require_GET
 @operator
 def state(request):
-    return JsonResponse({"devices": [device_data(d) for d in Device.objects.all()], "preview": settings.WOL_PREVIEW})
+    devices = Device.objects.select_related("wake_schedule")
+    return JsonResponse({"devices": [device_data(d) for d in devices], "preview": settings.WOL_PREVIEW})
 
 
 @require_POST
@@ -111,6 +113,29 @@ def wake(request, device_id):
     except OSError:
         return JsonResponse({"error": "WOL 전송에 실패했습니다. 서버의 LAN 연결과 대상 주소를 확인해 주세요."}, status=502)
     return JsonResponse({"run": run_data(run), "packet_sent": sent, "preview": settings.WOL_PREVIEW}, status=201)
+
+
+@require_POST
+@operator
+@json_api
+def save_wake_schedule(request, device_id):
+    device = get_object_or_404(Device, pk=device_id)
+    weekdays = request.data.get("weekdays")
+    local_time = request.data.get("local_time")
+    enabled = request.data.get("enabled")
+    if (not isinstance(weekdays, list) or not 1 <= len(weekdays) <= 7
+            or any(type(day) is not int or not 0 <= day <= 6 for day in weekdays)
+            or len(weekdays) != len(set(weekdays))):
+        raise ValueError("반복 요일을 한 개 이상 선택해 주세요.")
+    if not isinstance(local_time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", local_time):
+        raise ValueError("예약 시각을 입력해 주세요.")
+    if type(enabled) is not bool:
+        raise ValueError("예약 사용 여부를 확인해 주세요.")
+    schedule, _ = WakeSchedule.objects.update_or_create(
+        device=device, defaults={"weekdays": sorted(weekdays), "local_time": time.fromisoformat(local_time),
+                                 "enabled": enabled},
+    )
+    return JsonResponse(wake_schedule_data(schedule))
 
 
 @require_POST
