@@ -66,7 +66,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function update() {
     const d = device(), card = currentCard(d), modified = card && !sameSet(card.ids, selected);
     $("selection-count").textContent = selected.size + " / " + d.actions.length;
-    $("wake-label").textContent = selected.size ? selected.size + "개 작업으로 PC 켜기" : "작업 없이 PC 켜기";
+    updateWake(d);
     $("modified").hidden = !modified;
     if (!modified) { $("preset-form").hidden = true; $("new-preset-toggle").setAttribute("aria-expanded", "false"); }
     if (card) {
@@ -183,9 +183,14 @@ document.addEventListener("DOMContentLoaded", () => {
       list.append(row);
     });
     renderLive(d);
+    updateWake(d);
+  }
+  function updateWake(d) {
     const running = d.runs.some(r => r.status === "running");
-    $("wake").disabled = busy || running;
-    $("wake").title = running ? "실행 중인 작업의 결과를 기다려 주세요." : "";
+    $("wake-label").textContent = d.agent_online ? "작업 켜기" : "PC 켜기";
+    $("wake").disabled = busy || running || (d.agent_online && !selected.size);
+    $("wake").title = running ? "실행 중인 작업의 결과를 기다려 주세요."
+      : d.agent_online && !selected.size ? "실행할 작업을 선택해 주세요." : "";
   }
   function renderPicker() {
     const picker = $("pc-select"), shape = JSON.stringify([activeId, devices.map(d => [d.id, d.name])]);
@@ -271,8 +276,9 @@ document.addEventListener("DOMContentLoaded", () => {
     startFromDefault(); previousShape = ""; render(true);
   });
   $("wake").addEventListener("click", () => perform(async () => {
-    const response = await api(endpoint("wake"), {action_ids:selection()});
-    tell(response.preview ? "모의 요청을 저장했습니다. 실제 PC에는 패킷을 보내지 않았습니다." : "켜기 요청을 보냈습니다. PC가 응답하면 선택한 작업을 실행합니다.");
+    const response = await api(endpoint("wake"), {action_ids:selection(), task_only:device().agent_online});
+    tell(response.preview ? "모의 요청을 저장했습니다. 실제 PC에는 패킷을 보내지 않았습니다." : response.packet_sent
+      ? "PC를 깨우는 요청을 보냈습니다." : "선택한 작업을 실행하도록 요청했습니다.");
     await refresh();
   }));
   function tellSchedule(message, error = false) {

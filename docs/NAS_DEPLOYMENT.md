@@ -36,15 +36,24 @@
 - 컨테이너 자동 재시작은 `unless-stopped`로 구성했다. 실제 NAS 재부팅 후 생존과 실제 휴대폰 기기 검증은 별도 미확인이다. 인터넷/셀룰러에서의 접속 경로는 이번 LAN 배포에 포함하지 않았다.
 - 상세 증거: `.local/nas-deploy/status.json`, `cutover.json`, `nas-live-verification.json`. NAS 임시 전송 자료는 해당 시도의 0700 디렉터리 안에 0600 파일로 보존했다. 관리자 비밀번호는 디스크·명령행·채팅에 기록하지 않았고 연결 종료 시 메모리 변수와 SSH 연결을 해제했다.
 
+## 11월 운영 설정과 켜기 예약
+
+로컬 기록 `.local/https-update/remote.py`와 `.local/demo-rollout/remote.py`의 11월 배포본(`pc-startup:demo-5937b111b16f`)을 기준으로 한다. 현재 NAS 상태는 배포 시 다시 검사한다.
+
+- 기존 `WOL_HTTPS=1`, 허용 호스트, `WOL_TRUSTED_ORIGINS=https://wol.yuris.io`를 유지한다. Waitress는 아래 NAS 주소에서 온 `x-forwarded-proto`만 신뢰한다.
+- 시연 계정은 삭제하지 않는다. 0006에서 GUEST의 활성 표시만 끈다. 대소문자 구분 없이 인증과 기존 세션 복원, PC 조회·실행·예약 API를 차단한다. 인증 백엔드가 바뀌므로 운영자도 한 번 다시 로그인해야 한다.
+- 11월처럼 에이전트 응답 중에는 선택한 작업만 전달한다. 작업만 요청한 사이 응답이 끊기면 패킷을 보내지 않는다. 예약은 별도로 해당 시각에만 WOL을 보낸다.
+- 0005와 0006은 예약을 활성화하지 않는다. 이전 웹 이미지로 복구해도 DB를 덮어쓰거나 GUEST를 다시 활성화하지 않는다.
+
 ## 켜기 예약 배포 후 확인
 
 1. 배포 승인 후 NAS의 기존 SQLite DB와 서버 키를 보존해 백업합니다. 기존 Compose의 데이터 마운트, 환경값, 호스트 네트워크, 수신 주소를 유지합니다. 새 이미지를 적용할 때 NAS Compose가 실행 명령을 재정의한다면 기존 바인딩을 유지하며 다음 명령으로 바꿉니다.
 
    ```yaml
-   command: ["sh", "-c", "python manage.py migrate --noinput && exec python manage.py serve_wol --listen=192.168.219.122:5050"]
+   command: ["sh", "-c", "python manage.py migrate --noinput && exec python manage.py serve_wol --listen=192.168.219.122:5050 --trusted-proxy=192.168.219.122 --trusted-proxy-headers=x-forwarded-proto"]
    ```
 
-2. NAS 컨테이너 로그에서 `0005_scheduled_wake` 적용과 기존 주소의 웹 응답을 확인합니다. 기존 웹 계정으로 로그인한 뒤 대상 PC와 기본 프리셋이 보이는지 확인합니다. 그 PC의 기본 프리셋에 **Orca 서버 실행**이 들어 있는지 확인합니다. 빠져 있으면 기본 프리셋 변경은 별도로 승인받습니다.
+2. 배포 로그에서 `0005_scheduled_wake`와 `0006_disable_guest` 적용과 기존 주소의 웹 응답을 확인합니다. 기존 웹 계정으로 로그인한 뒤 대상 PC와 기본 프리셋이 보이는지 확인합니다. 그 PC의 기본 프리셋에 **Orca 서버 실행**이 들어 있는지 확인합니다. 빠져 있으면 기본 프리셋 변경은 별도로 승인받습니다.
 3. 실제 부팅 테스트 승인을 받은 뒤, 대상 PC의 다음 시험 시각을 최소 몇 분 뒤 한국 시간으로 저장합니다. Windows에서 `shutdown /s /t 0`으로 종료하고 전원이 꺼진 것을 확인합니다. 다른 기기에서 예약 시각이 지난 뒤 **⋯ → 켜기 예약**의 시각과 **WOL 패킷 송신**을 확인합니다.
 4. PC에서 Windows의 **작업 관리자 → 성능 → CPU → 작동 시간** 또는 PowerShell의 `(Get-CimInstance Win32_OperatingSystem).LastBootUpTime`으로 새 부팅 시각이 예약과 맞는지 확인합니다. 예약 결과는 NAS의 UDP 송신 결과이고, 새 부팅 시각은 대상 PC에서 확인합니다.
 5. 해당 Windows 사용자로 로그인한 뒤 WOL 웹의 **최근 실행**에서 새 **전원 버튼 · 기본** 기록과 **Orca 서버 실행** 결과를 확인합니다. Windows 시작프로그램의 `PC-startup-agent.cmd`가 기존 에이전트를 실행합니다. Orca는 PC에서 `orca status --json`으로 런타임 응답을 확인하고, 작업을 사용할 기기의 기존 Orca 접속 경로에서 다시 연결해 확인합니다.

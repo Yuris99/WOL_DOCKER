@@ -55,6 +55,20 @@ class WorkflowTests(TestCase):
         return self.post("agent_complete", {"run_id": str(run.pk), "results": results},
                          HTTP_AUTHORIZATION="Bearer test-key")
 
+    def test_online_task_request_does_not_send_wol(self):
+        self.claim()
+        response = self.post("wake", {"action_ids": ["browser"], "task_only": True})
+        self.assertEqual(response.status_code, 201)
+        self.assertFalse(response.json()["packet_sent"])
+        self.send.assert_not_called()
+        self.assertEqual(self.claim().json()["run"]["action_ids"], ["browser"])
+
+    def test_stale_task_only_request_does_not_wake_pc(self):
+        response = self.post("wake", {"action_ids": ["browser"], "task_only": True})
+        self.assertEqual(response.status_code, 400)
+        self.send.assert_not_called()
+        self.assertFalse(self.device.runs.exists())
+
     def test_operator_authentication_and_legacy_routes(self):
         anonymous = Client()
         self.assertEqual(anonymous.get(reverse("state")).status_code, 401)

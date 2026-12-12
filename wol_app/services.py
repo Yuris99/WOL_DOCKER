@@ -97,14 +97,25 @@ def run_data(run):
     }
 
 
+def agent_online(device):
+    return device.last_seen is not None and timezone.now() - device.last_seen < timedelta(seconds=45)
+
+
 @transaction.atomic
-def queue_wake(device, ids):
+def queue_wake(device, ids, *, task_only=False):
+    device.refresh_from_db(fields=["last_seen", "actions"])
+    online = agent_online(device)
+    if task_only and not online:
+        raise ValueError("PC 에이전트 응답이 끊겼습니다. 새로고침 후 다시 선택해 주세요.")
+    ids = validate_selection(device, ids)
+    if online and not ids:
+        raise ValueError("실행할 작업을 선택해 주세요.")
     expire_runs(device)
     if device.runs.filter(status=Run.Status.RUNNING).exists():
         raise ValueError("PC에서 작업을 실행 중입니다. 결과를 확인한 뒤 다시 요청해 주세요.")
     device.runs.filter(status=Run.Status.PENDING).update(status=Run.Status.CANCELLED)
-    run = device.runs.create(action_ids=validate_selection(device, ids), expires_at=timezone.now() + timedelta(minutes=5))
-    sent = send_magic_packet(device.mac_address, device.broadcast_address, device.port)
+    run = device.runs.create(action_ids=ids, expires_at=timezone.now() + timedelta(minutes=5))
+    sent = not online and send_magic_packet(device.mac_address, device.broadcast_address, device.port)
     return run, sent
 
 
@@ -139,7 +150,7 @@ def claim_run(device, startup_id, session_id):
 
 def device_data(device):
     expire_runs(device)
-    recent = device.last_seen is not None and timezone.now() - device.last_seen < timedelta(seconds=45)
+    recent = agent_online(device)
     return {
         "id": str(device.pk), "name": device.name,
         "agent_online": recent, "last_seen": device.last_seen.isoformat() if device.last_seen else None,
