@@ -17,6 +17,35 @@
 
 서버는 PC와 같은 LAN에 계속 켜져 있어야 합니다. NAS는 가능한 설치 위치 중 하나입니다. GUI 프로그램의 시작 시점은 **Windows 로그인 후**입니다. 자동 로그인, BIOS, 공유기 설정은 이 프로그램이 바꾸지 않습니다.
 
+## 서버 로그인과 전환 순서
+
+Google Cloud에서 웹 애플리케이션 클라이언트 `WOL (wol.yuris.io)`의 승인된 리디렉션 URI를 `https://wol.yuris.io/login/google/callback/`로 등록합니다. [Google 서버 로그인 안내](https://developers.google.com/identity/protocols/oauth2/web-server)에 따라 끝의 슬래시까지 맞춥니다.
+
+배포 환경에서만 다음 값을 주입합니다. NAS용 별도 Compose를 쓰면 같은 변수를 웹 서비스에 전달해야 합니다. 실제 값은 빌드 파일이나 저장소에 넣지 않습니다.
+
+| 변수 | 의미 |
+| --- | --- |
+| `WOL_OWNER_ID` | 기존 Django 소유자 계정의 숫자 PK. 계정이 활성 상태여야 하며 GUEST는 사용할 수 없습니다. |
+| `WOL_GOOGLE_CLIENT_ID`, `WOL_GOOGLE_CLIENT_SECRET` | 웹 클라이언트의 ID와 보안 비밀 |
+| `WOL_GOOGLE_ALLOWED_ACCOUNTS` | 확인된 이메일 주소를 키로, Google의 고유 계정 ID인 `sub` 문자열을 값으로 둔 JSON 객체. 예시 형식은 `{"owner@example.invalid":"SUBJECT_PLACEHOLDER"}`입니다. |
+| `WOL_PASSWORD_LOGIN` | 기본값 0. 전환 기간에만 1로 두면 기존 소유자의 비밀번호 로그인을 함께 사용할 수 있습니다. |
+
+- 허용 목록의 모든 계정은 같은 소유자 권한으로 모든 PC를 봅니다. 소유자 한 명으로 시작하세요. 아래 순서로 본인 계정의 고유 번호를 확인합니다. 이메일만 보고 계정을 자동 연결하거나 새 사용자를 만들지 않습니다.
+- 공개 웹은 `WOL_HTTPS=1`, `WOL_DEBUG=0`으로 두고 호스트 목록에 `wol.yuris.io`를 포함합니다. 프록시가 원래 호스트를 전달하고 기존의 신뢰한 프록시에서만 HTTPS 표시를 수용하도록 유지합니다. 콜백 쿼리는 로그에서 제외합니다. Google 토큰 교환과 인증서 확인을 위한 외부 HTTPS 연결이 필요합니다.
+- 전환 직후 기존 세션으로는 들어갈 수 없습니다. Google 로그인, 장치·이력 조회, 관리자 권한, 로그아웃과 NAS 내부 복구 로그인까지 확인한 뒤 비밀번호 설정을 0으로 재적용하세요. 비밀번호 세션도 다음 요청에서 거부됩니다. 미설정 상태에서는 자동으로 비밀번호 화면을 열지 않습니다.
+- 배포와 복구는 `docs/NAS_DEPLOYMENT.md`의 **Google 로그인 배포와 복구** 순서를 따릅니다. 복구 이미지는 평일 예약을 실행하는 `4dae536`입니다. 구형 Compose 하나만 사용하면 예약이 멈출 수 있습니다.
+- Google 시계와 서버 시계 차이는 [ID 토큰 발급·만료 시각 검사](https://google-auth.readthedocs.io/en/latest/reference/google.oauth2.id_token.html)에서 10초까지 허용합니다. 서버의 시각 동기화는 계속 유지합니다.
+
+### 꾸꾸가 Google 계정 고유 번호(sub)를 확인하는 순서
+
+1. 개인 창에서 [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground/)를 엽니다. 주소의 도메인이 `developers.google.com`인지 확인합니다.
+2. 오른쪽 위 톱니바퀴에서 **OAuth endpoints**를 Google로, **Access type**을 Online으로 둡니다. **Use your own OAuth credentials**는 체크하지 않습니다. WOL 클라이언트 키를 입력하거나 복귀 주소를 추가할 필요가 없습니다.
+3. **Step 1** 입력칸에 `openid email`을 한 줄로 넣고 **Authorize APIs**를 누릅니다. WOL에서 쓸 계정을 선택합니다. 메일 내용이나 파일 접근 권한을 요구하면 중단합니다.
+4. **Step 2**에서 **Exchange authorization code for tokens**를 누릅니다. 토큰은 복사하지 않습니다.
+5. **Step 3**에서 방식은 **GET**, Request URI는 `https://openidconnect.googleapis.com/v1/userinfo`로 두고 **Send the request**를 누릅니다. 이 주소는 [Google 공식 계정 정보 조회 주소](https://developers.google.com/identity/openid-connect/openid-connect#discovery)입니다.
+6. 오른쪽 응답이 200이고 `email`이 선택한 주소와 같고 `email_verified`가 `true`인지 확인합니다. `sub` 옆 따옴표 안의 긴 값을 처음부터 끝까지 그대로 사용합니다. 숫자로 변환하면 뒷자리가 달라질 수 있습니다. 확인 항목이 빠지거나 다르면 등록하지 않습니다.
+7. 배포용 비공개 설정에만 이메일과 `sub`를 한 쌍으로 넣습니다. 위 표의 형식을 참고합니다. 화면이나 응답 전체를 공유하지 말고 개인 창을 닫습니다. WOL 서버는 실제 로그인 때 Google이 서명한 ID 토큰에서 두 값을 다시 확인합니다.
+
 ## 서버를 로컬에서 실행하기
 
 Python 3.12 기준, 프로젝트 폴더의 PowerShell에서:
@@ -26,6 +55,8 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -B manage.py migrate
 .venv\Scripts\python.exe -B manage.py createsuperuser
+$env:WOL_OWNER_ID = Read-Host "생성한 소유자 계정의 숫자 PK"
+$env:WOL_PASSWORD_LOGIN = "1"
 .venv\Scripts\python.exe -B manage.py serve_wol --listen=127.0.0.1:5050
 ~~~
 
@@ -40,7 +71,7 @@ $env:WOL_ALLOWED_HOSTS = "localhost,127.0.0.1,192.168.0.10"
 .venv\Scripts\python.exe -B manage.py serve_wol --listen=192.168.0.10:5050
 ~~~
 
-HTTP 연결은 신뢰하는 LAN/VPN 범위에서 사용합니다. 외부 공개 연결은 별도의 HTTPS·접근 설정을 검증한 뒤 구성합니다. 프록시 뒤의 HTTPS를 쓸 때는 `WOL_HTTPS=1`, `WOL_TRUSTED_ORIGINS=https://실제주소`를 설정합니다.
+HTTP에서 사람용 비밀번호 로그인은 같은 컴퓨터의 루프백으로 제한합니다. LAN에서 PC 에이전트는 기존 연결 키를 사용합니다. 프록시 뒤의 HTTPS를 쓸 때는 `WOL_HTTPS=1`, `WOL_TRUSTED_ORIGINS=https://실제주소`를 설정합니다.
 
 ## PC 연결 및 작업 추가
 

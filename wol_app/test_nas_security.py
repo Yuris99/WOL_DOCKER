@@ -15,6 +15,9 @@ class GuestTests(TestCase):
     def setUp(self):
         # Even a mistakenly reactivated account must not have access.
         self.guest = get_user_model().objects.create_user("GuEsT", password="test-only-password")
+        self.enterContext(self.settings(WOL_OWNER_ID=str(self.guest.pk), WOL_PASSWORD_LOGIN=True,
+                                        SESSION_COOKIE_SECURE=False, ALLOWED_HOSTS=["localhost"]))
+        self.client.defaults["HTTP_HOST"] = "localhost"
         self.pc = Device.objects.create(name="Test PC", mac_address="02:00:00:00:00:01",
                                         broadcast_address="192.0.2.255")
 
@@ -35,12 +38,14 @@ class GuestTests(TestCase):
             with self.subTest(backend=backend), override_settings(AUTHENTICATION_BACKENDS=[backend]):
                 self.client.force_login(self.guest)
                 self.assertEqual(self.client.get(reverse("state")).status_code, status)
+                self.assertEqual(self.client.get(reverse("state")).status_code, 401)
                 for view, args, data in [
                     ("register_device", [], {}),
                     ("wake", [self.pc.pk], {"action_ids": []}),
                     ("save_wake_schedule", [self.pc.pk],
                      {"weekdays": [0, 1, 2, 3, 4], "local_time": "07:00", "enabled": True}),
                 ]:
+                    self.client.force_login(self.guest)
                     response = self.client.post(reverse(view, args=args), data, content_type="application/json")
                     self.assertEqual(response.status_code, status)
         packet.assert_not_called()
