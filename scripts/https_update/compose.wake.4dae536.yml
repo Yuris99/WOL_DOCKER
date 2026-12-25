@@ -1,0 +1,4 @@
+services:
+  web:
+    image: pc-startup-web:weekday-4dae536-f6ac6e01
+    command: ["sh", "-c", "python manage.py migrate --noinput && exec python manage.py serve_wol --listen=192.168.219.122:5050 --trusted-proxy=192.168.219.122 --trusted-proxy-headers=x-forwarded-proto"]

@@ -10,11 +10,14 @@ DATA = ROOT / ".local" / "preview"
 os.environ["WOL_DATA_DIR"] = str(DATA)
 os.environ["WOL_PREVIEW"] = "1"
 os.environ["WOL_DEBUG"] = "1"
+os.environ["WOL_HTTPS"] = "0"
+os.environ["WOL_PASSWORD_LOGIN"] = "1"
 os.environ["DJANGO_SETTINGS_MODULE"] = "wol_docker.settings"
 sys.path.insert(0, str(ROOT))
 
 import django
 django.setup()
+from django.conf import settings
 from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from wol_app.models import Device, Preset
@@ -29,6 +32,7 @@ if not login_file.exists():
     user.save()
     login_file.write_text(json.dumps({"username":"preview","password":password}),encoding="utf-8")
     login_file.chmod(0o600)
+settings.WOL_OWNER_ID = str(get_user_model().objects.get(username="preview").pk)
 if not Device.objects.exists():
     device = Device.objects.create(name="작업용 PC · 예시", mac_address="02:00:00:00:00:01",
         broadcast_address="192.0.2.255", token_hash=token_digest(secrets.token_urlsafe(32)),

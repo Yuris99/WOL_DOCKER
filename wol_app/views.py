@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from .auth import is_guest
+from .auth import is_owner
 from .models import Device, Preset, Run, WakeSchedule
 from .services import (claim_run, device_data, run_data, queue_wake, token_digest,
                        ensure_default_preset, expire_runs, validate_catalog, validate_selection,
@@ -44,7 +44,7 @@ def operator(view):
     def wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return JsonResponse({"error": "로그인이 필요합니다."}, status=401)
-        if is_guest(request.user):
+        if not is_owner(request.user):
             return JsonResponse({"error": "사용할 수 없는 계정입니다."}, status=403)
         return view(request, *args, **kwargs)
     return wrapped

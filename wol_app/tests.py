@@ -29,7 +29,10 @@ CATALOG = [{"id": "browser", "label": "Browser", "kind": "program"},
 class WorkflowTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user("operator", password="test-only-password")
-        self.client.force_login(self.user)
+        self.enterContext(self.settings(WOL_OWNER_ID=str(self.user.pk), WOL_PASSWORD_LOGIN=True,
+                                        SESSION_COOKIE_SECURE=False, ALLOWED_HOSTS=["localhost", "testserver"]))
+        self.client.defaults["HTTP_HOST"] = "localhost"
+        self.client.post(reverse("login"), {"username": self.user.username, "password": "test-only-password"})
         self.device = Device.objects.create(name="Test PC", mac_address="00:11:22:33:44:55",
                                             broadcast_address="192.0.2.255", token_hash=token_digest("test-key"),
                                             actions=CATALOG)
@@ -76,8 +79,8 @@ class WorkflowTests(TestCase):
         self.assertEqual(anonymous.post("/api/execute_cmd/").status_code, 404)
 
     def test_csrf_protects_wake_but_bearer_agent_does_not_use_cookies(self):
-        browser = Client(enforce_csrf_checks=True)
-        browser.force_login(self.user)
+        browser = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+        browser.cookies = self.client.cookies.copy()
         response = browser.post(reverse("wake", args=[self.device.pk]), '{"action_ids":[]}', content_type="application/json")
         self.assertEqual(response.status_code, 403)
         response = browser.post(reverse("agent_claim", args=[self.device.pk]),

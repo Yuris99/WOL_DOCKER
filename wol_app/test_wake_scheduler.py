@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
@@ -24,7 +25,9 @@ def make_device(name="Test PC"):
 
 class ScheduleApiTests(TestCase):
     def test_operator_saves_and_disables_the_selected_pc_only(self):
-        user = get_user_model().objects.create_user("schedule-operator")
+        user = get_user_model().objects.create_user("schedule-operator", password="test-only-password")
+        self.enterContext(self.settings(WOL_OWNER_ID=str(user.pk), WOL_PASSWORD_LOGIN=True,
+                                        SESSION_COOKIE_SECURE=False, ALLOWED_HOSTS=["localhost", "testserver"]))
         target, other = make_device(), make_device("Other")
         url = reverse("save_wake_schedule", args=[target.pk])
         payload = {"weekdays": WEEKDAYS, "local_time": "07:00", "enabled": True}
@@ -33,11 +36,13 @@ class ScheduleApiTests(TestCase):
             return client.post(url, data, content_type="application/json", **headers)
 
         self.assertEqual(save(self.client, payload).status_code, 401)
-        browser = Client(enforce_csrf_checks=True)
-        browser.force_login(user)
+        browser = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+        browser.get(reverse("login"))
+        browser.post(reverse("login"), {"username": user.username, "password": "test-only-password",
+                                         "csrfmiddlewaretoken": browser.cookies[settings.CSRF_COOKIE_NAME].value})
         self.assertEqual(save(browser, payload).status_code, 403)
         browser.get("/")
-        csrf = {"HTTP_X_CSRFTOKEN": browser.cookies["csrftoken"].value}
+        csrf = {"HTTP_X_CSRFTOKEN": browser.cookies[settings.CSRF_COOKIE_NAME].value}
         for invalid in [{"weekdays": []}, {"weekdays": [False]}, {"weekdays": [1, 1]}, {"weekdays": [7]},
                         {"local_time": "24:00"}, {"local_time": "07:00:15"}, {"enabled": "true"}]:
             with self.subTest(invalid=invalid):

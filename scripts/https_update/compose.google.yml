@@ -1,0 +1,9 @@
+services:
+  web:
+    image: ${WOL_GOOGLE_IMAGE:?approved local Google image tag required}
+    environment:
+      WOL_OWNER_ID: ${WOL_OWNER_ID:?existing owner ID required}
+      WOL_GOOGLE_CLIENT_ID: ${WOL_GOOGLE_CLIENT_ID:?OAuth client required}
+      WOL_GOOGLE_CLIENT_SECRET: ${WOL_GOOGLE_CLIENT_SECRET:?OAuth secret required}
+      WOL_GOOGLE_ALLOWED_ACCOUNTS: ${WOL_GOOGLE_ALLOWED_ACCOUNTS:?account allowlist required}
+      WOL_PASSWORD_LOGIN: ${WOL_PASSWORD_LOGIN:?choose 1 for transition or 0 after verification}
